@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - dev
+      - develop
 
   pull_request:
     branches:
@@ -94,10 +94,7 @@ jobs:
 
       - name: Build Docker image
         run: |
-          docker build \
-            -t "$IMAGE:$TAG" \
-            -t "$IMAGE:latest" \
-            .
+          docker build -t "$IMAGE:$TAG" .
 
       - name: Smoke test
         run: |
@@ -120,24 +117,38 @@ jobs:
           done
 
           echo "Application failed to start"
-          docker logs test-app
           exit 1
 
       - name: Show container logs
         if: always()
         run: docker logs test-app || true
 
+      - name: Cleanup container
+        if: always()
+        run: docker rm -f test-app || true
+
+      - name: Set up QEMU
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/setup-buildx-action@v4
+
       - name: Login to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo "$GH_TOKEN" | docker login ghcr.io \
-            -u "${{ github.actor }}" \
-            --password-stdin
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push Docker image
+      - name: Build and push multi-arch image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          docker push "$IMAGE:$TAG"
-          docker push "$IMAGE:latest"
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --tag "$IMAGE:$TAG" \
+            --tag "$IMAGE:latest" \
+            --push \
+            .

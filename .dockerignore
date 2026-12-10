@@ -1,0 +1,17 @@
+.venv/
+.git/
+.github/
+.env
+.env.*
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+tests/
+requirements-dev.txt
+.DS_Store
+.idea/
+.vscode/
+README.md

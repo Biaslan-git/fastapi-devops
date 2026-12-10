@@ -107,9 +107,21 @@ jobs:
             -e COMMIT_SHA="$GITHUB_SHA" \
             "$IMAGE:$TAG"
 
-          curl --fail --retry 10 --retry-connrefused \
-            --retry-delay 2 \
-            http://localhost:8000/health
+          echo "Waiting for application to start..."
+
+          for i in {1..15}; do
+            if curl -fsS --max-time 3 http://127.0.0.1:8000/health; then
+              echo "Application is healthy!"
+              exit 0
+            fi
+
+            echo "Attempt $i/15 failed. Retrying in 2 seconds..."
+            sleep 2
+          done
+
+          echo "Application failed to start"
+          docker logs test-app
+          exit 1
 
       - name: Show container logs
         if: always()

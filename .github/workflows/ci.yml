@@ -152,3 +152,51 @@ jobs:
             --tag "$IMAGE:latest" \
             --push \
             .
+
+  update-infrastructure:
+    name: Update GitOps Repository
+    runs-on: ubuntu-latest
+
+    needs: build-and-push
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    permissions:
+      contents: read
+
+    concurrency:
+      group: production-gitops
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout infrastructure repository
+        uses: actions/checkout@v7
+        with:
+          repository: biaslan-git/fastapi-infrastructure
+          token: ${{ secrets.GH_INFRA_TOKEN }}
+          ref: main
+
+      - name: Update image tag
+        run: |
+          TAG="sha-${GITHUB_SHA::7}"
+
+          sed -i \
+            "s|^  tag: .*|  tag: \"$TAG\"|" \
+            helm/fastapi/values.yaml
+
+          cat helm/fastapi/values.yaml
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add helm/fastapi/values.yaml
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+
+          git commit -m "deploy: update FastAPI image to sha-${GITHUB_SHA::7}"
+          git push origin main
